@@ -3,7 +3,7 @@ import { Download, Search } from 'lucide-react';
 import { rpc, useData } from '../lib/store';
 import { idr, date, dateTime } from '../lib/format';
 import { Card, Badge, Btn, Empty, Input, Note, Spinner, TableWrap, Toggle, useToast } from '../components/ui';
-import { Pill, downloadCsv } from './shared';
+import { Pill, downloadCsv, fetchAll } from './shared';
 
 const MINAT = { KONSUMEN: 'Konsumen', PETERNAK: 'Peternak', MITRA: 'Calon mitra', BISNIS: 'Bisnis' };
 
@@ -14,7 +14,7 @@ export default function Pelanggan() {
   const [err, setErr] = useState('');
   const [q, setQ] = useState('');
   const [minat, setMinat] = useState('');
-  const load = () => rpc('admin_list_customers', {}).then(setRows).catch((e) => setErr(e.message));
+  const load = () => fetchAll((s) => s.rpc('admin_list_customers')).then(setRows).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
   const list = useMemo(() => (rows || []).filter((c) => (!minat || c.interest === minat) &&
     (!q || [c.full_name, c.email, c.phone].join(' ').toLowerCase().includes(q.toLowerCase()))), [rows, q, minat]);

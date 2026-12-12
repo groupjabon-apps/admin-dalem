@@ -20,7 +20,10 @@ export default function Pesanan() {
   const [filter, setFilter] = useState('butuh');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null);
-  const { rows, error, reload } = useRows((s) => s.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).limit(1000));
+  const { rows, error, reload } = useRows(async (s) => {
+    await s.rpc('expire_unpaid_orders'); // batalkan otomatis yang lewat 24 jam
+    return s.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).limit(1000);
+  });
 
   // pesanan baru / perubahan status secara realtime
   useEffect(() => {

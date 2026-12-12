@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { ShoppingBag, Wallet, Users, Repeat, GraduationCap, Handshake, AlertTriangle } from 'lucide-react';
-import { supabase } from '../lib/supabase';
-import { useData, rpc } from '../lib/store';
+import { useData } from '../lib/store';
 import { idr, compact, fmtNum, n, pct } from '../lib/format';
 import { Card, Stat, Spinner, Note, Badge, TableWrap } from '../components/ui';
-import { PAID_STATUSES, Pill } from './shared';
+import { PAID_STATUSES, Pill, fetchAll } from './shared';
 
 const ORANGE = '#EA580C';
 const axis = { fontSize: 11, fill: '#64748B' };
@@ -20,16 +19,15 @@ export default function Analitik() {
   useEffect(() => {
     const since = new Date(Date.now() - 180 * 864e5).toISOString();
     Promise.all([
-      supabase.from('orders').select('id,user_id,status,total,subtotal,created_at,paid_at,method').gte('created_at', since).limit(10000),
-      supabase.from('order_items').select('order_id,title,qty,unit,line_total,product_id,catalog_item_id').limit(20000),
-      supabase.from('catalog_items').select('id,title,product_id,unit,stock_mode,stock_manual,is_published'),
-      rpc('admin_list_customers', {}).catch(() => []),
-      supabase.from('certificates').select('id,issued_at'),
-      supabase.from('lesson_progress').select('user_id,completed_at'),
-      supabase.from('partner_applications').select('status,created_at'),
-    ]).then(([o, it, cat, cust, cert, prog, part]) => {
-      if (o.error) throw o.error;
-      setD({ orders: o.data || [], items: it.data || [], cat: cat.data || [], cust: cust || [], cert: cert.data || [], prog: prog.data || [], part: part.data || [] });
+      fetchAll((s) => s.from('orders').select('id,user_id,status,total,subtotal,created_at,paid_at,method').gte('created_at', since).order('created_at')),
+      fetchAll((s) => s.from('order_items').select('order_id,title,qty,unit,line_total,product_id,catalog_item_id, orders!inner(created_at)').gte('orders.created_at', since).order('id')),
+      fetchAll((s) => s.from('catalog_items').select('id,title,product_id,unit,stock_mode,stock_manual,is_published').order('id')),
+      fetchAll((s) => s.rpc('admin_list_customers')).catch(() => []),
+      fetchAll((s) => s.from('certificates').select('id,issued_at').gte('issued_at', since).order('id')),
+      fetchAll((s) => s.from('lesson_progress').select('user_id,completed_at').gte('completed_at', since).order('completed_at')),
+      fetchAll((s) => s.from('partner_applications').select('status,created_at').order('created_at')),
+    ]).then(([orders, items, cat, cust, cert, prog, part]) => {
+      setD({ orders, items, cat, cust: cust || [], cert, prog, part });
     }).catch((e) => setErr(e.message || 'Gagal memuat analitik'));
   }, []);
 

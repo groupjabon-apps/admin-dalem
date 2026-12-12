@@ -16,6 +16,18 @@ export const ORDER_STATUS = {
 };
 export const PAID_STATUSES = ['PAID', 'PROCESSING', 'SHIPPED', 'READY_PICKUP', 'COMPLETED'];
 
+// Ambil semua baris (Supabase membatasi 1000 baris per permintaan).
+export async function fetchAll(build, max = 50000) {
+  const out = [];
+  for (let from = 0; from < max; from += 1000) {
+    const { data, error } = await build(supabase).range(from, from + 999);
+    if (error) throw error;
+    out.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
 export function useRows(build, deps = []) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
