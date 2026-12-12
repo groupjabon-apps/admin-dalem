@@ -57,9 +57,15 @@ Di GitHub: **Settings → Pages → Source: Deploy from a branch → `gh-pages` 
 
 ## Alur pakai singkat
 
-1. **Master Data**: isi SKU & harga jual, harga beli trading, tier kelinci hidup, biaya proses, overhead, yield.
-2. **Pembelian**: setiap pembelian membuat batch (`BCH-TRD-…` / `BCH-LVR-…`) dengan HPP/kg.
-3. **Produksi**: potong kelinci hidup / deboning karkas → joint cost dialokasikan (NRV atau berat) ke batch output;
-   reproses/raw mix → gabungan beberapa batch menjadi batch baru (`BCH-MIX-…`).
-4. **Penjualan**: pilih batch → faktur otomatis (`INV-YYYYMM-0001`), HPP diambil dari batch tersebut.
-5. **Laporan**: laba rugi ringkas per periode, rincian per SKU, snapshot HPP, ekspor CSV / cetak PDF.
+Tampilan & menu mengikuti file desain asli "Rabbit Fresh — Costing & Profitability System.jsx" (tema oranye).
+
+1. **Master Data**: isi SKU & harga jual, Trading Purchase Price, Live Rabbit Tiers, biaya proses
+   (nama "Packaging" & "Meat grinding" otomatis dipakai di Raw Mix), overhead bulanan, dan yield.
+   Angka di tabel bisa langsung diedit dan tersimpan otomatis (khusus admin).
+2. **Procurement**: setiap pembelian membuat batch (`BCH-TRD-…` / `BCH-LVR-…`) dengan unit cost/kg.
+3. **Joint Cost & Reprocess**: alokasi joint cost (NRV / Physical) untuk potong kelinci hidup atau deboning karkas;
+   pilih batch stok lalu "Posting Hasil ke Stok". Raw Mix Builder → "Proses & Buat Batch" (`BCH-MIX-…`).
+4. **Universal HPP & What-If**: hitung HPP & simulasi harga tanpa mengubah stok; simpan snapshot.
+5. **Sales & Profitability**: pilih SKU (batch FIFO otomatis atau manual) → faktur otomatis `INV-YYYYMM-0001`.
+6. **Reports & Snapshots**: riwayat snapshot HPP, export CSV produk & penjualan, print/PDF.
+7. **Pengguna & Audit** (admin): atur peran staf dan lihat audit log.

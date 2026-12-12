@@ -181,7 +181,7 @@ export function Spinner({ text = 'Memuat…' }) {
 export function Toggle({ checked, onChange, label, disabled }) {
   return (
     <label className={cx('inline-flex items-center gap-2 select-none', disabled ? 'opacity-60' : 'cursor-pointer')}>
-      <input type="checkbox" className="h-4 w-4 accent-[#0B7A47]" checked={!!checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" className="h-4 w-4 accent-[#EA580C]" checked={!!checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span className="text-[13px]">{label}</span>
     </label>
   );

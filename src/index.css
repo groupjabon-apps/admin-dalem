@@ -2,16 +2,16 @@
 
 @theme {
   --font-sans: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --color-brand: #0B7A47;
-  --color-brand-dark: #075A34;
-  --color-mint: #E8F4EC;
+  --color-brand: #EA580C;
+  --color-brand-dark: #C2410C;
+  --color-mint: #FFF7ED;
   --color-promo: #F4B43A;
-  --color-ink: #1A1A1A;
-  --color-muted: #5F6B65;
-  --color-line: #E3E7E4;
+  --color-ink: #111827;
+  --color-muted: #64748B;
+  --color-line: #E2E8F0;
   --color-frozen: #2A6F97;
   --color-danger: #D93A2F;
-  --color-canvas: #F6F7F5;
+  --color-canvas: #F8FAFC;
 }
 
 html, body, #root { height: 100%; }
@@ -26,7 +26,7 @@ table.tbl td { padding: 9px 12px; border-bottom: 1px solid #EEF1EF; vertical-ali
 table.tbl tbody tr:hover td { background: #FAFCFA; }
 table.tbl .r { text-align: right; white-space: nowrap; }
 .inp { width: 100%; height: 38px; border: 1px solid #D5DBD7; border-radius: 8px; padding: 0 10px; background: #fff; outline: none; }
-.inp:focus { border-color: var(--color-brand); box-shadow: 0 0 0 3px #0B7A4722; }
+.inp:focus { border-color: var(--color-brand); box-shadow: 0 0 0 3px #EA580C22; }
 .inp:disabled { background: #F2F4F3; color: #7a847f; }
 textarea.inp { height: auto; padding: 8px 10px; }
 .inp-sm { height: 32px; font-size: 13px; }
