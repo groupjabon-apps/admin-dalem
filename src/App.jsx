@@ -1,16 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { LogOut, ShieldAlert } from 'lucide-react';
 import { supabase, configured } from './lib/supabase';
 import { DataProvider, useData } from './lib/store';
 import { ToastProvider, Spinner, Btn, Note } from './components/ui';
 import Login from './pages/Login';
 import RabbitFresh from './RabbitFresh';
+import Splash, { shouldShowSplash } from './components/Splash';
 
 const IDLE_MS = 30 * 60 * 1000;
 
 export default function App() {
   const [session, setSession] = useState(undefined);
   const [staff, setStaff] = useState(undefined);
+  const [splash, setSplash] = useState(shouldShowSplash);
+  const endSplash = useCallback(() => setSplash(false), []);
 
   useEffect(() => {
     if (!configured) return;
@@ -48,6 +51,7 @@ export default function App() {
         staff === undefined ? <Spinner text="Memeriksa akses…" /> :
         staff === null ? <NoAccess email={session.user.email} /> :
         <DataProvider staff={staff}><Main /></DataProvider>}
+      {splash && <Splash onDone={endSplash} />}
     </ToastProvider>
   );
 }

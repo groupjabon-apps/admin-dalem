@@ -29,9 +29,11 @@ kalkulator HPP + what-if, penjualan & laba per SKU, laporan, pengguna & audit lo
 4. Buka `supabase/02_jadikan_admin_pertama.sql`, ganti `EMAIL_ADMIN@DOMAIN.COM` dengan email tadi → **Run**.
 5. **Authentication → URL Configuration → Site URL**: `https://groupjabon-apps.github.io/admin-dalem/`
 6. Staf berikutnya: buat akun di langkah 3, lalu daftarkan perannya dari menu **Pengguna & Audit** di aplikasi.
+7. **Data awal klien**: file SQL data awal diberikan terpisah (sengaja tidak disimpan di repo karena berisi data bisnis).
+   Tempel isinya di SQL Editor → **Run**. Aman dijalankan ulang (tidak dobel, tidak menimpa data yang sudah ada).
 
 > Paket Free: project di-pause bila 7 hari tanpa aktivitas, dan tidak ada backup otomatis.
-> Ekspor CSV rutin dari menu Laporan/Stok, atau upgrade ke Pro saat sudah dipakai harian.
+> Ekspor CSV rutin dari menu Reports & Snapshots, atau upgrade ke Pro saat sudah dipakai harian.
 
 ## Pengembangan lokal
 

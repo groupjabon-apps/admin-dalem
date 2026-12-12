@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Lock, Mail, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { supabase, errMsg } from '../lib/supabase';
 import { Btn, Note } from '../components/ui';
+import logoMark from '../assets/brand/logo-mark.png';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -30,7 +31,7 @@ export default function Login() {
     <div className="min-h-full grid lg:grid-cols-[1.1fr_1fr]">
       <div className="hidden lg:flex flex-col justify-between bg-brand-dark text-white p-12 relative overflow-hidden">
         <div className="flex items-center gap-3">
-          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-10 w-10 rounded-xl ring-2 ring-white/20" />
+          <span className="h-11 w-11 rounded-xl bg-white p-1.5 shadow-sm"><img src={logoMark} alt="" className="h-full w-full object-contain" /></span>
           <div><div className="font-bold text-lg">Rabbit Fresh</div><div className="text-white/70 text-[13px]">PT Jabon Group Nusantara</div></div>
         </div>
         <div className="max-w-md">
@@ -49,7 +50,7 @@ export default function Login() {
       <div className="flex items-center justify-center p-6">
         <form onSubmit={submit} className="w-full max-w-[380px]">
           <div className="lg:hidden flex items-center gap-3 mb-8">
-            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-10 w-10" />
+            <img src={logoMark} alt="" className="h-10 w-10 object-contain" />
             <div><div className="font-bold">Rabbit Fresh</div><div className="text-muted text-[12.5px]">Admin Dalem</div></div>
           </div>
           <h1 className="text-[22px] font-bold">Masuk ke Admin</h1>

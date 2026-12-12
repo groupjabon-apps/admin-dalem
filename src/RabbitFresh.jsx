@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from "react";
 import { supabase, errMsg } from "./lib/supabase";
 import { useData, rpc } from "./lib/store";
 import Pengguna from "./pages/Pengguna";
+import logoMark from './assets/brand/logo-mark.png';
 import {
   LayoutDashboard,
   Database,
@@ -1052,9 +1053,7 @@ export default function RabbitFresh() {
       {/* Mobile Header */}
       <div className="lg:hidden sticky top-0 z-30 bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#EA580C] text-white flex items-center justify-center font-bold text-sm">
-            RF
-          </div>
+          <img src={logoMark} alt="Jabon" className="w-8 h-8 object-contain" />
           <div>
             <p className="text-sm font-bold leading-tight text-[#111827]">Rabbit Fresh</p>
             <p className="text-[11px] text-[#64748B]">Costing & Profitability</p>
@@ -1077,9 +1076,7 @@ export default function RabbitFresh() {
       >
         <div className="p-5 border-b border-[#E2E8F0]">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#EA580C] text-white flex items-center justify-center font-bold text-base shadow-sm">
-              RF
-            </div>
+            <img src={logoMark} alt="Jabon" className="w-9 h-9 object-contain" />
             <div>
               <h1 className="text-sm font-bold text-[#111827] tracking-tight">Rabbit Fresh</h1>
               <p className="text-[11px] text-[#64748B]">Costing & Profitability System</p>
