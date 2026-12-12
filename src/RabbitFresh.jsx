@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from "react";
 import { supabase, errMsg } from "./lib/supabase";
 import { useData, rpc } from "./lib/store";
 import Pengguna from "./pages/Pengguna";
+import { ECO_NAV, EcoPage } from "./eco";
 import logoMark from './assets/brand/logo-mark.png';
 import {
   LayoutDashboard,
@@ -1269,6 +1270,8 @@ export default function RabbitFresh() {
     { id: "sales-profit", label: "Sales & Profitability", icon: TrendingUp, group: "Finance" },
     { id: "reports", label: "Reports & Snapshots", icon: FileSpreadsheet, group: "Finance" },
     ...(isAdmin ? [{ id: "users", label: "Pengguna & Audit", icon: Users, group: "Admin" }] : []),
+    // Modul aplikasi customer (bagian baru, di bawah Pengguna & Audit)
+    ...ECO_NAV.map(({ id, label, icon, group }) => ({ id, label, icon, group })),
   ];
 
   // Filtered SKUs
@@ -3583,6 +3586,7 @@ export default function RabbitFresh() {
           </div>
         )}
         {activeNav === "users" && isAdmin && <Pengguna />}
+        {activeNav.startsWith("app-") && <EcoPage id={activeNav} />}
         {confirmBox && <ConfirmDialog box={confirmBox} onClose={closeConfirm} />}
       </main>
 

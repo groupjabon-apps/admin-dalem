@@ -32,6 +32,7 @@ kalkulator HPP + what-if, penjualan & laba per SKU, laporan, pengguna & audit lo
 7. **Data awal klien**: file SQL data awal diberikan terpisah (sengaja tidak disimpan di repo karena berisi data bisnis).
    Tempel isinya di SQL Editor → **Run**. Aman dijalankan ulang (tidak dobel, tidak menimpa data yang sudah ada).
 8. **Fitur hapus & urungkan**: tempel isi `supabase/04_fitur_hapus.sql` → **Run** (aman diulang; jalankan ulang setiap file ini diperbarui).
+9. **Modul Aplikasi Jabon** (Pesanan App, Katalog, Promo, Sekolah Kelinci, Kemitraan, Pelanggan, Analitik, Pengaturan App): jalankan `05_ekosistem_app.sql` dari proyek aplikasi customer (diberikan terpisah). Sebelum file itu dijalankan, menu tersebut hanya menampilkan petunjuk.
    Tombol hapus hanya untuk admin dan selalu meminta konfirmasi. Tombol **Urungkan** (Ctrl+Z) membatalkan aksi terakhir:
    admin untuk semua aksi, operator untuk input miliknya sendiri dalam 30 menit. Hapus transaksi bisa diurungkan dalam 8 detik.
    Tombol **Sebelumnya** kembali ke halaman yang dibuka sebelumnya.
