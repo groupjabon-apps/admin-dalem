@@ -1,0 +1,1 @@
+import{t as e}from"./MixBuilder-C1iFW2qI.js";import{b as t}from"./index-hyxIii3F.js";var n=t();function r(){return(0,n.jsx)(e,{mode:`whatif`})}export{r as default};
