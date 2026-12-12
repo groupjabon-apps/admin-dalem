@@ -128,7 +128,17 @@ await db.exec(readFileSync(join(here, '..', '04_fitur_hapus.sql'), 'utf8'));
 const qty = async (id) => Number((await as('A', `select qty_kg from batches where id='${id}'`)).rows[0]?.qty_kg ?? NaN);
 const mixB = (await as('A', `select id from batches where batch_code='${mix.outputs[0].batch_code}'`)).rows[0].id;
 const karkas = (await as('A', `select id from batches where source_run_id='${run.id}' and role='CARCASS'`)).rows[0].id;
-ok((await as('O', `select delete_sale('${sale.id}')`)).error?.includes('Hanya admin'), 'operator tidak bisa menghapus');
+await db.exec(`reset role; update sales set created_at = now() - interval '2 hours' where id='${sale.id}'`);
+ok((await as('O', `select delete_sale('${sale.id}')`)).error?.includes('Hanya admin'), 'operator tidak bisa menghapus data lama / buatan orang lain');
+const bO = (await as('O', `select * from record_purchase('TRADING','Salah Input',5,0,'${tp}')`)).rows[0];
+ok((await as('V', `select delete_batch('${bO.id}')`)).error, 'viewer tidak bisa mengurungkan');
+await db.exec(`reset role; update batches set created_at = now() - interval '31 minutes' where id='${bO.id}'`);
+ok((await as('O', `select delete_batch('${bO.id}')`)).error?.includes('30 menit'), 'operator tidak bisa urungkan setelah 30 menit');
+await db.exec(`reset role; update batches set created_at = now() where id='${bO.id}'`);
+ok((await as('O', `select delete_batch('${bO.id}')`)).rows, 'operator bisa urungkan pembelian buatannya (< 30 menit)');
+const snO = (await as('O', `insert into hpp_snapshots(sku_code) values ('UNDO') returning id`)).rows[0].id;
+const delSn = await as('O', `delete from hpp_snapshots where id='${snO}' returning id`);
+ok(delSn.rows?.length === 1, 'operator bisa urungkan snapshot buatannya ' + (delSn.error || JSON.stringify(delSn.rows)));
 ok((await as('V', `select delete_batch('${b1.id}')`)).error?.includes('Hanya admin'), 'viewer tidak bisa menghapus');
 ok((await as('A', `select delete_batch('${b1.id}')`)).error?.includes('penjualan'), 'batch yang sudah terjual ditolak, minta hapus penjualan dulu');
 ok((await as('A', `select delete_batch('${b2.id}')`)).error?.includes('bahan produksi'), 'batch yang sudah dipotong ditolak');
@@ -153,7 +163,7 @@ const incons = (await as('A', `select b.batch_code from batches b left join stoc
   group by b.id having b.qty_kg <> coalesce(sum(m.delta_kg),0)`)).rows;
 ok(incons.length === 0, 'stok semua batch tetap = jumlah mutasinya ' + JSON.stringify(incons));
 ok((await as('A', `select count(*)::int c from production_runs`)).rows[0].c === 0, 'data produksi ikut terhapus');
-ok((await as('A', `select count(*)::int c from audit_log where action='DELETE' and table_name='batches' and old_data is not null`)).rows?.[0]?.c === 4,
+ok((await as('A', `select count(*)::int c from audit_log where action='DELETE' and table_name='batches' and old_data is not null`)).rows?.[0]?.c === 5,
    'penghapusan batch tercatat di audit log (data lama tersimpan)');
 
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);

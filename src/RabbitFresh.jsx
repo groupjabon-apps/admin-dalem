@@ -36,6 +36,8 @@ import {
   LogOut,
   Users,
   Trash2,
+  Undo2,
+  ArrowLeft,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -358,17 +360,44 @@ function StatusBadge({ type, children }) {
 export default function RabbitFresh() {
   // Navigation & Drawer State
   const [activeNav, setActiveNav] = useState(() => window.location.hash.replace(/^#\/?/, "") || "dashboard");
-  useEffect(() => { window.location.hash = "/" + activeNav; }, [activeNav]);
+  // Riwayat halaman untuk tombol "Sebelumnya" (juga tombol Back browser)
+  const [navBack, setNavBack] = useState([]);
+  const prevNav = useRef(activeNav);
+  const goingBack = useRef(false);
+  useEffect(() => {
+    if (prevNav.current !== activeNav) {
+      const from = prevNav.current;
+      if (!goingBack.current) setNavBack((s) => [...s.slice(-29), from]);
+      goingBack.current = false;
+      prevNav.current = activeNav;
+    }
+    if (window.location.hash.replace(/^#\/?/, "") !== activeNav) window.location.hash = "/" + activeNav;
+  }, [activeNav]);
+  useEffect(() => {
+    const onHash = () => {
+      const h = window.location.hash.replace(/^#\/?/, "");
+      if (h && h !== prevNav.current) setActiveNav(h);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const goPrevious = () => {
+    const prev = navBack[navBack.length - 1];
+    if (!prev) return;
+    goingBack.current = true;
+    setNavBack((s) => s.slice(0, -1));
+    setActiveNav(prev);
+  };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [dashboardMode, setDashboardMode] = useState("overview"); // "overview" | "live"
   const [traceabilityData, setTraceabilityData] = useState(null);
   const [toastMsg, setToastMsg] = useState(null);
 
-  const notify = (msg, tone = "success") => {
-    setToastMsg({ msg, tone });
-    setTimeout(() => {
-      setToastMsg(null);
-    }, 3400);
+  const toastTimer = useRef(null);
+  const notify = (msg, tone = "success", action = null) => {
+    clearTimeout(toastTimer.current);
+    setToastMsg({ msg, tone, action });
+    toastTimer.current = setTimeout(() => setToastMsg(null), action ? (action.ms || 7000) : 3400);
   };
 
   // --- Data dari Supabase (master data bisa diedit langsung, tersimpan otomatis) ---
@@ -403,16 +432,75 @@ export default function RabbitFresh() {
       }
     }, 700);
   };
-  const syncSetter = (setLocal, table, toDb, flatten = (x) => x) => (upd) =>
-    setLocal((prev) => {
-      const next = typeof upd === "function" ? upd(prev) : upd;
-      const before = new Map(flatten(prev).map((r) => [r.id, r]));
-      flatten(next).forEach((r) => {
-        const old = before.get(r.id);
-        if (old && old !== r) persistRow(table, r.id, toDb(r));
-      });
-      return next;
+  // --- Riwayat aksi untuk tombol "Urungkan" (undo), terbaru di akhir ---
+  const [history, setHistory] = useState([]);
+  const pushHistory = (entry) =>
+    setHistory((h) => {
+      const last = h[h.length - 1];
+      const now = Date.now();
+      // ketikan beruntun pada baris yang sama digabung jadi satu langkah urungkan
+      if (entry.key && last?.key === entry.key && now - last.at < 4000) return [...h.slice(0, -1), { ...last, at: now }];
+      return [...h.slice(-29), { ...entry, at: now, uid: now + Math.random() }];
     });
+  const undoBusy = useRef(false);
+  const handleUndo = async () => {
+    if (pendingDel.current) return cancelPendingDelete();
+    const entry = history[history.length - 1];
+    if (!entry || undoBusy.current) return;
+    undoBusy.current = true;
+    try {
+      await entry.undo();
+      setHistory((h) => h.filter((x) => x.uid !== entry.uid));
+      notify(`Diurungkan: ${entry.label}`);
+    } catch (err) {
+      notify(err.message || "Gagal mengurungkan.", "error");
+    } finally {
+      undoBusy.current = false;
+    }
+  };
+  const undoAction = { label: "Urungkan", onClick: () => handleUndo() };
+  // Ctrl+Z / Cmd+Z = Urungkan (kolom teks tetap memakai undo bawaan browser)
+  const undoRef = useRef(null);
+  undoRef.current = handleUndo;
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
+      const el = e.target;
+      const textual = el.isContentEditable || el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && el.type !== "number" && el.type !== "checkbox");
+      if (textual) return;
+      e.preventDefault();
+      undoRef.current?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const describeRow = (r) => r.sku || r.code || r.name || (r.category ? `tier ${r.category} ${r.label || ""}` : "data");
+  const replaceRow = (prev, row) =>
+    Array.isArray(prev)
+      ? prev.map((r) => (r.id === row.id ? row : r))
+      : Object.fromEntries(Object.entries(prev).map(([k, arr]) => [k, arr.map((r) => (r.id === row.id ? row : r))]));
+
+  const syncSetter = (setLocal, table, toDb, flatten = (x) => x) => {
+    const setter = (upd, opts = {}) =>
+      setLocal((prev) => {
+        const next = typeof upd === "function" ? upd(prev) : upd;
+        const before = new Map(flatten(prev).map((r) => [r.id, r]));
+        flatten(next).forEach((r) => {
+          const old = before.get(r.id);
+          if (old && old !== r) {
+            persistRow(table, r.id, toDb(r));
+            if (!opts.silent && isAdmin)
+              pushHistory({
+                key: table + ":" + r.id,
+                label: `Ubah ${describeRow(old)}`,
+                undo: async () => setter((cur) => replaceRow(cur, old), { silent: true }),
+              });
+          }
+        });
+        return next;
+      });
+    return setter;
+  };
   const setProducts = syncSetter(setProductsLocal, "products", dbProduct);
   const setTradingPrices = syncSetter(setTradingPricesLocal, "trading_prices", dbTrading);
   const setRabbitTiers = syncSetter(setRabbitTiersLocal, "rabbit_tiers", dbTier);
@@ -423,12 +511,22 @@ export default function RabbitFresh() {
   ]);
 
   const insertRow = async (table, payload, reloadKey) => {
-    const { error } = await supabase.from(table).insert(payload);
+    const { data, error } = await supabase.from(table).insert(payload).select("id").single();
     if (error) {
       notify(errMsg(error), "error");
       return false;
     }
-    notify("Data berhasil ditambahkan.");
+    const label = `Tambah ${describeRow(payload)}`;
+    pushHistory({
+      label,
+      undo: async () => {
+        const { error: e2, count } = await supabase.from(table).delete({ count: "exact" }).eq("id", data.id);
+        if (e2) throw new Error(errMsg(e2));
+        if (!count) throw new Error("Data sudah tidak ada atau tidak bisa dihapus.");
+        reload([reloadKey]);
+      },
+    });
+    notify("Data berhasil ditambahkan.", "success", undoAction);
     reload([reloadKey]);
     return true;
   };
@@ -445,10 +543,20 @@ export default function RabbitFresh() {
       details: extra.details,
       effects: extra.effects,
       onConfirm: async () => {
+        const { data: raw } = await supabase.from(table).select("*").eq("id", id).maybeSingle();
         const { error, count } = await supabase.from(table).delete({ count: "exact" }).eq("id", id);
         if (error) return notify(errMsg(error), "error");
         if (!count) return notify("Data tidak terhapus (mungkin sudah dihapus atau Anda tidak punya akses).", "error");
-        notify(`${label || "Data"} berhasil dihapus.`);
+        if (raw)
+          pushHistory({
+            label: `Hapus ${label || "data"}`,
+            undo: async () => {
+              const { error: e2 } = await supabase.from(table).insert(raw);
+              if (e2) throw new Error(errMsg(e2));
+              reload([reloadKey]);
+            },
+          });
+        notify(`${label || "Data"} berhasil dihapus.`, "success", raw ? undoAction : null);
         reload([reloadKey]);
       },
     });
@@ -466,14 +574,14 @@ export default function RabbitFresh() {
             details: [["Produksi", run?.run_code || "-"], ["Tanggal", run?.run_date || b.date], ["Batch hasil", siblings.map((x) => x.batch_code).join(", ")]],
             effects: [`${siblings.length} batch hasil produksi dihapus beserta mutasi stoknya`, "Stok bahan baku yang dipakai dikembalikan ke batch asalnya"],
             confirmLabel: "Ya, hapus produksi",
-            onConfirm: () => runDelete("delete_batch", { p_batch_id: b.id }),
+            onConfirm: () => scheduleDelete("delete_batch", { p_batch_id: b.id }, `Produksi ${run?.run_code || ""}`, siblings.map((x) => x.id)),
           }
         : {
             title: "Hapus batch stok ini?",
             message: <>Batch <strong>{b.batchCode}</strong> akan dihapus permanen dari database.</>,
             details: [["Material", b.materialName], ["Supplier", b.supplier || "-"], ["Sisa stok", formatQty(b.qtyKg)], ["Nilai", formatIDR(b.qtyKg * b.unitCost)]],
             effects: ["Batch dan seluruh riwayat mutasi stoknya ikut dihapus", "Bila batch sudah terjual / dipakai produksi, penghapusan akan ditolak"],
-            onConfirm: () => runDelete("delete_batch", { p_batch_id: b.id }),
+            onConfirm: () => scheduleDelete("delete_batch", { p_batch_id: b.id }, `Batch ${b.batchCode}`, [b.id]),
           }
     );
   };
@@ -484,7 +592,7 @@ export default function RabbitFresh() {
       message: <>Faktur <strong>{s.invoice}</strong> akan dihapus permanen dari database.</>,
       details: [["Customer", s.customer], ["SKU", s.skuCode], ["Qty", formatQty(s.qtyKg)], ["Revenue", formatIDR(s.qtyKg * s.pricePerKg - (s.discount || 0))]],
       effects: [`Stok ${formatQty(s.qtyKg)} dikembalikan ke batch ${s.batchCode}`, "Omzet, COGS, dan laba di dashboard ikut terkoreksi"],
-      onConfirm: () => runDelete("delete_sale", { p_sale_id: s.id }),
+      onConfirm: () => scheduleDelete("delete_sale", { p_sale_id: s.id }, `Penjualan ${s.invoice}`, [s.id]),
     });
 
   const runDelete = async (fn, args) => {
@@ -496,6 +604,39 @@ export default function RabbitFresh() {
     }
     reload(["batches", "movements", "runs", "sales"]);
   };
+
+  // Hapus transaksi ditunda 8 detik: selama itu bisa diurungkan, setelahnya dijalankan di database.
+  const UNDO_WINDOW = 8000;
+  const [hiddenIds, setHiddenIds] = useState(() => new Set());
+  const pendingDel = useRef(null);
+  const flushPendingDelete = () => {
+    const p = pendingDel.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    pendingDel.current = null;
+    runDelete(p.fn, p.args).finally(() =>
+      setHiddenIds((s) => { const n = new Set(s); p.hide.forEach((x) => n.delete(x)); return n; })
+    );
+  };
+  const cancelPendingDelete = () => {
+    const p = pendingDel.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    pendingDel.current = null;
+    setHiddenIds((s) => { const n = new Set(s); p.hide.forEach((x) => n.delete(x)); return n; });
+    notify(`Diurungkan: ${p.label} batal dihapus.`);
+  };
+  const scheduleDelete = (fn, args, label, hide) => {
+    flushPendingDelete();
+    setHiddenIds((s) => new Set([...s, ...hide]));
+    pendingDel.current = { fn, args, label, hide, timer: setTimeout(flushPendingDelete, UNDO_WINDOW) };
+    notify(`${label} dihapus.`, "success", { label: "Urungkan", onClick: cancelPendingDelete, ms: UNDO_WINDOW });
+  };
+  useEffect(() => {
+    const onLeave = () => flushPendingDelete();
+    window.addEventListener("pagehide", onLeave);
+    return () => { window.removeEventListener("pagehide", onLeave); flushPendingDelete(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activeProducts = useMemo(() => products.filter((p) => p.status === "ACTIVE"), [products]);
   const skuOptions = useMemo(() => activeProducts.map((p) => ({ value: p.id, label: p.sku })), [activeProducts]);
@@ -521,12 +662,12 @@ export default function RabbitFresh() {
 
   // Operasional (hanya baca; perubahan lewat fungsi server)
   const batches = useMemo(
-    () => db.batches.filter((b) => Number(b.qty_kg) > 0.0005).map((b) => uiBatch(b, productById)),
-    [db.batches, productById]
+    () => db.batches.filter((b) => Number(b.qty_kg) > 0.0005 && !hiddenIds.has(b.id)).map((b) => uiBatch(b, productById)),
+    [db.batches, productById, hiddenIds]
   );
   const allBatchById = useMemo(() => Object.fromEntries(db.batches.map((b) => [b.id, b])), [db.batches]);
   const movements = useMemo(() => db.movements.map((m) => uiMove(m, allBatchById, productById)), [db.movements, allBatchById, productById]);
-  const sales = useMemo(() => db.sales.filter((s) => s.status === "POSTED").map(uiSale), [db.sales]);
+  const sales = useMemo(() => db.sales.filter((s) => s.status === "POSTED" && !hiddenIds.has(s.id)).map(uiSale), [db.sales, hiddenIds]);
   const snapshots = useMemo(() => db.snapshots.map(uiSnap), [db.snapshots]);
   const mixBatches = useMemo(() => batches.filter((b) => b.role !== "LIVE_RABBIT"), [batches]);
 
@@ -888,7 +1029,8 @@ export default function RabbitFresh() {
         p_expiry_date: null,
         p_note: "",
       });
-      notify(`Batch ${b.batch_code} (${formatQty(qty)}) tercatat pada unit cost ${formatIDR(b.unit_cost)}/kg.`);
+      pushHistory({ label: `Pembelian ${b.batch_code}`, undo: async () => { await rpc("delete_batch", { p_batch_id: b.id }); reload(["batches", "movements"]); } });
+      notify(`Batch ${b.batch_code} (${formatQty(qty)}) tercatat pada unit cost ${formatIDR(b.unit_cost)}/kg.`, "success", undoAction);
       setProcQtyKg("");
       setProcExtraCost("");
       setProcHeadCount("");
@@ -925,7 +1067,8 @@ export default function RabbitFresh() {
         p_run_date: todayStr(),
         p_note: "",
       });
-      notify(`${run.run_code} terposting: ${(run.outputs || []).filter((o) => o.batch_code).length} batch output dibuat.`);
+      pushHistory({ label: `Produksi ${run.run_code}`, undo: async () => { await rpc("delete_production_run", { p_run_id: run.id }); reload(["batches", "movements", "runs"]); } });
+      notify(`${run.run_code} terposting: ${(run.outputs || []).filter((o) => o.batch_code).length} batch output dibuat.`, "success", undoAction);
       setJointBatchId("");
       reload(["batches", "movements", "runs"]);
     } catch (err) {
@@ -980,7 +1123,8 @@ export default function RabbitFresh() {
         p_note: `Raw Mix ${meatPct}/${organPct}/${fatPct}`,
       });
       const out = run.outputs?.[0];
-      notify(`Batch produksi ${out?.batch_code} (${formatQty(rawMixCalc.total)}) selesai dengan HPP ${formatIDR(out?.unit_cost)}/kg.`);
+      pushHistory({ label: `Raw Mix ${out?.batch_code || run.run_code}`, undo: async () => { await rpc("delete_production_run", { p_run_id: run.id }); reload(["batches", "movements", "runs"]); } });
+      notify(`Batch produksi ${out?.batch_code} (${formatQty(rawMixCalc.total)}) selesai dengan HPP ${formatIDR(out?.unit_cost)}/kg.`, "success", undoAction);
       reload(["batches", "movements", "runs"]);
     } catch (err) {
       notify(err.message, "error");
@@ -1002,7 +1146,7 @@ export default function RabbitFresh() {
       note: `${formatQty(kg)} material input`,
     });
     setBusy(true);
-    const { error } = await supabase.from("hpp_snapshots").insert({
+    const { data: snapRow, error } = await supabase.from("hpp_snapshots").insert({
       sku_code: rawMixCalc.targetSku.sku,
       sku_name: rawMixCalc.targetSku.name,
       scenario: whatIfEnabled ? `${hppScenario} (WHAT-IF SIM)` : hppScenario,
@@ -1018,10 +1162,19 @@ export default function RabbitFresh() {
         { label: `Meat grinding (${formatQty(rawMixCalc.total)})`, batch: "-", cost: Math.round(rawMixCalc.grindingCost), note: "Direct processing cost" },
         { label: `Packaging (${formatQty(rawMixCalc.total)})`, batch: "PKG-STD", cost: Math.round(rawMixCalc.packagingCost), note: "Direct packaging cost" },
       ],
-    });
+    }).select("id").single();
     setBusy(false);
     if (error) return notify(errMsg(error), "error");
-    notify("Snapshot HPP tersimpan ke riwayat historis (tidak mengubah data transaksi lalu).");
+    pushHistory({
+      label: `Snapshot HPP ${rawMixCalc.targetSku.sku}`,
+      undo: async () => {
+        const { error: e2, count } = await supabase.from("hpp_snapshots").delete({ count: "exact" }).eq("id", snapRow.id);
+        if (e2) throw new Error(errMsg(e2));
+        if (!count) throw new Error("Snapshot sudah lebih dari 30 menit; minta admin untuk menghapusnya.");
+        reload(["snapshots"]);
+      },
+    });
+    notify("Snapshot HPP tersimpan ke riwayat historis (tidak mengubah data transaksi lalu).", "success", undoAction);
     reload(["snapshots"]);
   };
 
@@ -1069,7 +1222,8 @@ export default function RabbitFresh() {
         p_sale_date: todayStr(),
         p_note: "",
       });
-      notify(`Transaksi penjualan ${s.invoice_no} berhasil dicatat (batch ${batch.batchCode}).`);
+      pushHistory({ label: `Penjualan ${s.invoice_no}`, undo: async () => { await rpc("delete_sale", { p_sale_id: s.id }); reload(["sales", "batches", "movements"]); } });
+      notify(`Transaksi penjualan ${s.invoice_no} berhasil dicatat (batch ${batch.batchCode}).`, "success", undoAction);
       setSaleQtyKg("");
       setSaleDiscount("");
       setSaleBatchId("");
@@ -1174,6 +1328,15 @@ export default function RabbitFresh() {
             <CheckCircle2 className="w-4 h-4 text-[#EA580C] shrink-0" />
           )}
           <span>{toastMsg.msg}</span>
+          {toastMsg.action && (
+            <button
+              type="button"
+              onClick={() => { const a = toastMsg.action; setToastMsg(null); a.onClick(); }}
+              className="ml-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFF7ED] border border-orange-200 text-[#C2410C] text-xs font-semibold hover:bg-orange-100"
+            >
+              <Undo2 className="w-3.5 h-3.5" /> {toastMsg.action.label}
+            </button>
+          )}
         </div>
       )}
 
@@ -1283,7 +1446,28 @@ export default function RabbitFresh() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap xl:flex-nowrap xl:shrink-0">
+            <button
+              onClick={goPrevious}
+              disabled={!navBack.length}
+              title={navBack.length ? `Kembali ke ${navItems.find((n) => n.id === navBack[navBack.length - 1])?.label || "halaman sebelumnya"}` : "Belum ada halaman sebelumnya"}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border bg-white text-[#334155] border-[#E2E8F0] hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Sebelumnya
+            </button>
+            <button
+              onClick={handleUndo}
+              disabled={!history.length && !hiddenIds.size}
+              title={hiddenIds.size ? "Batalkan penghapusan barusan (Ctrl+Z)" : history.length ? `Urungkan: ${history[history.length - 1].label} (Ctrl+Z)` : "Belum ada aksi untuk diurungkan"}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border bg-white text-[#334155] border-[#E2E8F0] hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-white"
+            >
+              <Undo2 className="w-3.5 h-3.5" /> Urungkan
+              {history.length > 0 && (
+                <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FFF7ED] text-[#C2410C] border border-orange-200 text-[10px] leading-[16px] text-center">
+                  {history.length}
+                </span>
+              )}
+            </button>
             <button
               onClick={() => setWhatIfEnabled((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition ${
