@@ -122,5 +122,39 @@ ok(stock?.length === 3, 'view stok per produk: ' + stock.map(s => `${s.sku}=${Nu
 const mv = (await as('V', `select type, count(*)::int c from stock_movements group by type order by type`)).rows;
 console.log('  mutasi:', mv.map(m => `${m.type}:${m.c}`).join(' '));
 
+console.log('\n5) Hapus data salah input (04_fitur_hapus.sql)');
+await db.exec('reset role');
+await db.exec(readFileSync(join(here, '..', '04_fitur_hapus.sql'), 'utf8'));
+const qty = async (id) => Number((await as('A', `select qty_kg from batches where id='${id}'`)).rows[0]?.qty_kg ?? NaN);
+const mixB = (await as('A', `select id from batches where batch_code='${mix.outputs[0].batch_code}'`)).rows[0].id;
+const karkas = (await as('A', `select id from batches where source_run_id='${run.id}' and role='CARCASS'`)).rows[0].id;
+ok((await as('O', `select delete_sale('${sale.id}')`)).error?.includes('Hanya admin'), 'operator tidak bisa menghapus');
+ok((await as('V', `select delete_batch('${b1.id}')`)).error?.includes('Hanya admin'), 'viewer tidak bisa menghapus');
+ok((await as('A', `select delete_batch('${b1.id}')`)).error?.includes('penjualan'), 'batch yang sudah terjual ditolak, minta hapus penjualan dulu');
+ok((await as('A', `select delete_batch('${b2.id}')`)).error?.includes('bahan produksi'), 'batch yang sudah dipotong ditolak');
+ok((await as('A', `select delete_production_run('${run.id}')`)).error?.includes('dipakai lagi'), 'produksi yang hasilnya dipakai Raw Mix ditolak');
+ok((await as('A', `delete from products where sku='RF-KRK-0910' returning id`)).error?.includes('masih dipakai'), 'SKU yang masih punya batch ditolak');
+const s2 = (await as('O', `select * from record_sale('${mixB}','PawFresh',5,118000)`)).rows[0];
+const mixBefore = await qty(mixB);
+ok((await as('A', `select delete_sale('${s2.id}') r`)).rows?.[0]?.r === s2.invoice_no, `hapus penjualan ${s2.invoice_no}`);
+ok(await qty(mixB) === mixBefore + 5, 'stok Raw Mix kembali +5 kg');
+const b1Before = await qty(b1.id);
+ok((await as('A', `select delete_sale('${sale.id}')`)).rows, 'hapus penjualan yang sudah dibatalkan');
+ok(await qty(b1.id) === b1Before, 'stok tidak dobel saat menghapus penjualan batal');
+const hatiBefore = await qty(hati);
+ok((await as('A', `select delete_batch('${mixB}') r`)).rows?.[0]?.r?.startsWith('RUN-') !== false, 'hapus batch Raw Mix = hapus produksinya');
+ok(Number.isNaN(await qty(mixB)), 'batch Raw Mix hilang');
+ok(await qty(b1.id) === b1Before + 18 && await qty(hati) === hatiBefore + 2, 'bahan baku Raw Mix kembali (18 kg + 2 kg)');
+ok((await as('A', `select delete_batch('${karkas}')`)).rows, 'hapus batch karkas = hapus hasil potong');
+ok(await qty(b2.id) === 84 && Number.isNaN(await qty(hati)), 'kelinci hidup kembali 84 kg, semua output potong terhapus');
+ok((await as('A', `select delete_batch('${b1.id}')`)).rows && Number.isNaN(await qty(b1.id)), 'batch pembelian salah input terhapus');
+ok((await as('A', `delete from products where sku='RF-KRK-0910' returning id`)).rows?.length === 1, 'SKU tanpa batch bisa dihapus');
+const incons = (await as('A', `select b.batch_code from batches b left join stock_movements m on m.batch_id=b.id
+  group by b.id having b.qty_kg <> coalesce(sum(m.delta_kg),0)`)).rows;
+ok(incons.length === 0, 'stok semua batch tetap = jumlah mutasinya ' + JSON.stringify(incons));
+ok((await as('A', `select count(*)::int c from production_runs`)).rows[0].c === 0, 'data produksi ikut terhapus');
+ok((await as('A', `select count(*)::int c from audit_log where action='DELETE' and table_name='batches' and old_data is not null`)).rows?.[0]?.c === 4,
+   'penghapusan batch tercatat di audit log (data lama tersimpan)');
+
 console.log(`\nHasil: ${pass} lolos, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

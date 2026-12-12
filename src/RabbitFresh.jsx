@@ -216,6 +216,76 @@ function DelBtn({ onClick }) {
   );
 }
 
+// Dialog konfirmasi hapus ("Anda yakin?")
+function ConfirmDialog({ box, onClose }) {
+  const [busy, setBusy] = useState(false);
+  const cancelRef = useRef(null);
+  useEffect(() => {
+    cancelRef.current?.focus();
+    const onKey = (e) => e.key === "Escape" && !busy && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, onClose]);
+  const run = async () => {
+    setBusy(true);
+    try {
+      await box.onConfirm();
+    } finally {
+      setBusy(false);
+      onClose();
+    }
+  };
+  return (
+    <div
+      className="fixed inset-0 z-[60] bg-[#0F172A]/45 flex items-center justify-center p-4"
+      onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}
+    >
+      <div role="alertdialog" aria-modal="true" aria-labelledby="cf-title"
+        className="w-full max-w-md bg-white rounded-2xl border border-[#E2E8F0] shadow-xl overflow-hidden">
+        <div className="p-5 sm:p-6 space-y-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 shrink-0 rounded-xl bg-red-50 text-red-600 flex items-center justify-center">
+              <Trash2 className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 id="cf-title" className="text-base font-bold text-[#111827]">{box.title}</h3>
+              <p className="text-xs text-[#475569] mt-1 leading-relaxed">{box.message}</p>
+            </div>
+          </div>
+          {box.details?.length > 0 && (
+            <dl className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-3.5 py-2.5 text-xs divide-y divide-[#E2E8F0]">
+              {box.details.map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4 py-1.5">
+                  <dt className="text-[#64748B]">{k}</dt>
+                  <dd className="font-semibold text-[#111827] text-right">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {box.effects?.length > 0 && (
+            <ul className="rounded-xl bg-[#FFF7ED] border border-orange-200 px-3.5 py-2.5 text-xs text-[#9A3412] space-y-1 list-disc pl-7">
+              {box.effects.map((e) => <li key={e}>{e}</li>)}
+            </ul>
+          )}
+          <p className="text-[11px] text-[#94A3B8]">
+            Data yang dihapus tidak bisa dikembalikan dari aplikasi. Salinan data lama tetap tercatat di audit log.
+          </p>
+        </div>
+        <div className="px-5 sm:px-6 py-3.5 bg-[#F8FAFC] border-t border-[#E2E8F0] flex justify-end gap-2">
+          <button ref={cancelRef} type="button" onClick={onClose} disabled={busy}
+            className="px-4 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold text-[#334155] hover:bg-slate-50 disabled:opacity-50">
+            Batal
+          </button>
+          <button type="button" onClick={run} disabled={busy}
+            className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700 disabled:opacity-60 inline-flex items-center gap-1.5">
+            <Trash2 className="w-3.5 h-3.5" /> {busy ? "Menghapus…" : box.confirmLabel || "Ya, hapus"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Form tambah baris singkat untuk tabel master data
 function QuickAdd({ fields, onSubmit, label = "Tambah" }) {
   const init = () => Object.fromEntries(fields.map((f) => [f.key, f.default ?? (f.type === "checkbox" ? false : "")]));
@@ -362,12 +432,69 @@ export default function RabbitFresh() {
     reload([reloadKey]);
     return true;
   };
-  const deleteRow = async (table, id, reloadKey) => {
-    if (!window.confirm("Hapus data ini? Tindakan tercatat di audit log.")) return;
-    const { error } = await supabase.from(table).delete().eq("id", id);
-    if (error) return notify(errMsg(error), "error");
-    notify("Data dihapus.");
-    reload([reloadKey]);
+  const [confirmBox, setConfirmBox] = useState(null);
+  const closeConfirm = React.useCallback(() => setConfirmBox(null), []);
+  const askConfirm = (box) => {
+    if (!isAdmin) return notify("Hanya admin yang bisa menghapus data. Hubungi admin bila ada salah input.", "error");
+    setConfirmBox(box);
+  };
+  const deleteRow = (table, id, reloadKey, label, extra = {}) =>
+    askConfirm({
+      title: extra.title || "Hapus data ini?",
+      message: label ? <>Data <strong>{label}</strong> akan dihapus permanen dari database.</> : "Data ini akan dihapus permanen dari database.",
+      details: extra.details,
+      effects: extra.effects,
+      onConfirm: async () => {
+        const { error, count } = await supabase.from(table).delete({ count: "exact" }).eq("id", id);
+        if (error) return notify(errMsg(error), "error");
+        if (!count) return notify("Data tidak terhapus (mungkin sudah dihapus atau Anda tidak punya akses).", "error");
+        notify(`${label || "Data"} berhasil dihapus.`);
+        reload([reloadKey]);
+      },
+    });
+
+  const handleDeleteBatch = (b) => {
+    const raw = db.batches.find((x) => x.id === b.id) || {};
+    const fromRun = raw.source_run_id;
+    const run = fromRun ? db.runs.find((r) => r.id === fromRun) : null;
+    const siblings = fromRun ? db.batches.filter((x) => x.source_run_id === fromRun) : [];
+    askConfirm(
+      fromRun
+        ? {
+            title: "Hapus hasil produksi ini?",
+            message: <>Batch <strong>{b.batchCode}</strong> adalah hasil produksi <strong>{run?.run_code || "-"}</strong>. Agar stok tetap benar, seluruh hasil produksi tersebut ikut dihapus.</>,
+            details: [["Produksi", run?.run_code || "-"], ["Tanggal", run?.run_date || b.date], ["Batch hasil", siblings.map((x) => x.batch_code).join(", ")]],
+            effects: [`${siblings.length} batch hasil produksi dihapus beserta mutasi stoknya`, "Stok bahan baku yang dipakai dikembalikan ke batch asalnya"],
+            confirmLabel: "Ya, hapus produksi",
+            onConfirm: () => runDelete("delete_batch", { p_batch_id: b.id }),
+          }
+        : {
+            title: "Hapus batch stok ini?",
+            message: <>Batch <strong>{b.batchCode}</strong> akan dihapus permanen dari database.</>,
+            details: [["Material", b.materialName], ["Supplier", b.supplier || "-"], ["Sisa stok", formatQty(b.qtyKg)], ["Nilai", formatIDR(b.qtyKg * b.unitCost)]],
+            effects: ["Batch dan seluruh riwayat mutasi stoknya ikut dihapus", "Bila batch sudah terjual / dipakai produksi, penghapusan akan ditolak"],
+            onConfirm: () => runDelete("delete_batch", { p_batch_id: b.id }),
+          }
+    );
+  };
+
+  const handleDeleteSale = (s) =>
+    askConfirm({
+      title: "Hapus penjualan ini?",
+      message: <>Faktur <strong>{s.invoice}</strong> akan dihapus permanen dari database.</>,
+      details: [["Customer", s.customer], ["SKU", s.skuCode], ["Qty", formatQty(s.qtyKg)], ["Revenue", formatIDR(s.qtyKg * s.pricePerKg - (s.discount || 0))]],
+      effects: [`Stok ${formatQty(s.qtyKg)} dikembalikan ke batch ${s.batchCode}`, "Omzet, COGS, dan laba di dashboard ikut terkoreksi"],
+      onConfirm: () => runDelete("delete_sale", { p_sale_id: s.id }),
+    });
+
+  const runDelete = async (fn, args) => {
+    try {
+      const code = await rpc(fn, args);
+      notify(`${code || "Data"} berhasil dihapus.`);
+    } catch (err) {
+      notify(err.message, "error");
+    }
+    reload(["batches", "movements", "runs", "sales"]);
   };
 
   const activeProducts = useMemo(() => products.filter((p) => p.status === "ACTIVE"), [products]);
@@ -1706,6 +1833,23 @@ export default function RabbitFresh() {
                             >
                               <Archive className="w-3.5 h-3.5" />
                             </button>
+                            {isAdmin && (
+                              <button
+                                onClick={() =>
+                                  deleteRow("products", p.id, "products", `${p.sku} — ${p.name}`, {
+                                    title: "Hapus SKU ini?",
+                                    effects: [
+                                      "Riwayat penjualan SKU ini tetap tersimpan",
+                                      "Bila SKU masih punya batch stok, penghapusan ditolak — gunakan Arsip",
+                                    ],
+                                  })
+                                }
+                                className="p-1.5 rounded-lg border border-[#E2E8F0] hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-[#334155]"
+                                title="Hapus SKU"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1759,7 +1903,7 @@ export default function RabbitFresh() {
                               className="w-28 px-2 py-1 rounded border border-[#CBD5E1] text-right font-semibold"
                             />
                           </td>
-                          {isAdmin && <td className="py-2 px-2"><DelBtn onClick={() => deleteRow("trading_prices", tp.id, "tradingPrices")} /></td>}
+                          {isAdmin && <td className="py-2 px-2"><DelBtn onClick={() => deleteRow("trading_prices", tp.id, "tradingPrices", `${tp.code} — ${tp.product}`)} /></td>}
                         </tr>
                       ))}
                     </tbody>
@@ -1869,7 +2013,7 @@ export default function RabbitFresh() {
                               className="w-24 px-2 py-1 rounded border border-[#CBD5E1] text-right font-semibold"
                             />
                           </td>
-                          {isAdmin && <td className="py-1.5 px-2"><DelBtn onClick={() => deleteRow("rabbit_tiers", rt.id, "rabbitTiers")} /></td>}
+                          {isAdmin && <td className="py-1.5 px-2"><DelBtn onClick={() => deleteRow("rabbit_tiers", rt.id, "rabbitTiers", `tier ${rt.category} ${rt.label}`)} /></td>}
                         </tr>
                       ))}
                     </tbody>
@@ -1940,7 +2084,7 @@ export default function RabbitFresh() {
                         }
                         className="w-28 px-2.5 py-1 rounded-lg border border-[#CBD5E1] bg-white text-right font-semibold"
                       />
-                      {isAdmin && <DelBtn onClick={() => deleteRow("direct_costs", dc.id, "directCosts")} />}
+                      {isAdmin && <DelBtn onClick={() => deleteRow("direct_costs", dc.id, "directCosts", dc.name)} />}
                       </div>
                     </div>
                   ))}
@@ -1986,7 +2130,7 @@ export default function RabbitFresh() {
                           }
                           className="w-24 px-2 py-1 rounded border border-[#CBD5E1] text-right font-medium"
                         />
-                        {isAdmin && <DelBtn onClick={() => deleteRow("overhead_costs", fo.id, "overheads")} />}
+                        {isAdmin && <DelBtn onClick={() => deleteRow("overhead_costs", fo.id, "overheads", fo.name)} />}
                       </div>
                     ))}
                   </div>
@@ -2049,7 +2193,7 @@ export default function RabbitFresh() {
                           }
                           className="w-16 px-2 py-1 rounded border border-[#CBD5E1] bg-white text-right font-semibold ml-2"
                         />
-                        {isAdmin && <DelBtn onClick={() => deleteRow("yield_params", y.id, "yields")} />}
+                        {isAdmin && <DelBtn onClick={() => deleteRow("yield_params", y.id, "yields", `yield ${y.name}`)} />}
                       </div>
                     ))}
                   </div>
@@ -2068,7 +2212,7 @@ export default function RabbitFresh() {
                         <span className="font-medium">{d.name}</span>
                         <span className="flex items-center gap-1">
                           <span className="font-bold text-[#EA580C]">{d.pct}%</span>
-                          {isAdmin && <DelBtn onClick={() => deleteRow("yield_params", d.id, "yields")} />}
+                          {isAdmin && <DelBtn onClick={() => deleteRow("yield_params", d.id, "yields", `yield ${d.name}`)} />}
                         </span>
                       </div>
                     ))}
@@ -2088,7 +2232,7 @@ export default function RabbitFresh() {
                         <span className="font-medium">{b.name}</span>
                         <span className="flex items-center gap-1">
                           <span className="font-bold text-[#334155]">{b.pct}%</span>
-                          {isAdmin && <DelBtn onClick={() => deleteRow("yield_params", b.id, "yields")} />}
+                          {isAdmin && <DelBtn onClick={() => deleteRow("yield_params", b.id, "yields", `yield ${b.name}`)} />}
                         </span>
                       </div>
                     ))}
@@ -2272,10 +2416,11 @@ export default function RabbitFresh() {
                       <th className="py-3 px-3.5 text-right">Unit Cost</th>
                       <th className="py-3 px-3.5 text-right">Batch Value</th>
                       <th className="py-3 px-3.5">Data Status</th>
+                      {isAdmin && <th className="py-3 px-2"></th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E8F0]">
-                    {batches.length === 0 && <EmptyRow cols={8} text="Belum ada batch. Catat pembelian di atas." />}
+                    {batches.length === 0 && <EmptyRow cols={isAdmin ? 9 : 8} text="Belum ada batch. Catat pembelian di atas." />}
                     {batches.map((b) => (
                       <tr key={b.id} className="hover:bg-slate-50">
                         <td className="py-2.5 px-3.5 font-mono font-semibold text-[#EA580C]">
@@ -2302,6 +2447,7 @@ export default function RabbitFresh() {
                             {b.isEstimate ? "Asumsi / Yield Est." : "Actual Batch"}
                           </StatusBadge>
                         </td>
+                        {isAdmin && <td className="py-2.5 px-2 text-right"><DelBtn onClick={() => handleDeleteBatch(b)} /></td>}
                       </tr>
                     ))}
                   </tbody>
@@ -3119,10 +3265,11 @@ export default function RabbitFresh() {
                     <th className="py-3 px-3.5 text-right">COGS</th>
                     <th className="py-3 px-3.5 text-right">Gross Profit</th>
                     <th className="py-3 px-3.5 text-right">Margin</th>
+                    {isAdmin && <th className="py-3 px-2"></th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]">
-                  {sales.length === 0 && <EmptyRow cols={8} text="Belum ada penjualan." />}
+                  {sales.length === 0 && <EmptyRow cols={isAdmin ? 9 : 8} text="Belum ada penjualan." />}
                   {sales.map((s) => {
                     const rev = s.qtyKg * s.pricePerKg - (s.discount || 0);
                     const cogs = s.qtyKg * s.unitCogs;
@@ -3140,6 +3287,7 @@ export default function RabbitFresh() {
                           {formatIDR(gp)}
                         </td>
                         <td className="py-2.5 px-3.5 text-right font-semibold">{gm.toFixed(1)}%</td>
+                        {isAdmin && <td className="py-2.5 px-2 text-right"><DelBtn onClick={() => handleDeleteSale(s)} /></td>}
                       </tr>
                     );
                   })}
@@ -3234,6 +3382,16 @@ export default function RabbitFresh() {
                     >
                       Trace
                     </button>
+                    {isAdmin && (
+                      <DelBtn
+                        onClick={() =>
+                          deleteRow("hpp_snapshots", snap.id, "snapshots", `snapshot ${snap.skuCode} (${snap.timestamp})`, {
+                            title: "Hapus snapshot HPP ini?",
+                            effects: ["Hanya catatan snapshot yang dihapus; stok dan transaksi tidak berubah"],
+                          })
+                        }
+                      />
+                    )}
                   </div>
                 </div>
               ))}
@@ -3241,6 +3399,7 @@ export default function RabbitFresh() {
           </div>
         )}
         {activeNav === "users" && isAdmin && <Pengguna />}
+        {confirmBox && <ConfirmDialog box={confirmBox} onClose={closeConfirm} />}
       </main>
 
       {/* =====================================================================

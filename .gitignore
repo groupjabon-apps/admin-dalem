@@ -9,5 +9,5 @@ Thumbs.db
 *.log
 
 # Data bisnis klien: JANGAN di-push (repo publik). Jalankan manual di Supabase SQL Editor.
-supabase/03_data_awal_klien.sql
+supabase/03_data_awal*.sql
 supabase/test/uji_data_awal.mjs
