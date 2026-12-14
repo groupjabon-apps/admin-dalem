@@ -4,7 +4,7 @@ import { supabase, errMsg } from '../lib/supabase';
 import { useData } from '../lib/store';
 import { idr, n } from '../lib/format';
 import { Card, Btn, Badge, Empty, Field, Input, NumInput, Modal, Note, Spinner, Toggle, useToast } from '../components/ui';
-import { ImagesField, Textarea, useRows } from './shared';
+import { Textarea, useRows } from './shared';
 
 export default function Pengaturan() {
   return (
@@ -63,7 +63,21 @@ function Umum() {
             </div>
           ))}
           <Btn size="sm" variant="secondary" icon={Plus} onClick={() => set('payment', 'banks')([...banks, { bank: '', number: '', name: '' }])}>Rekening</Btn>
-          <Field label="Gambar QRIS"><ImagesField single value={s.payment?.qris_path || ''} onChange={set('payment', 'qris_path')} folder="payment" /></Field>
+          <div className="rounded-lg border border-line p-3 space-y-2">
+            <Toggle checked={s.payment?.gateway?.enabled === true} onChange={(v) => set('payment', 'gateway')({ ...(s.payment?.gateway || {}), enabled: v })}
+              label="Aktifkan Virtual Account otomatis (Midtrans)" />
+            <div className="text-muted text-[12px]">Nyalakan hanya setelah Edge Function <b>pembayaran</b> & <b>pembayaran-notif</b> dipasang dan kunci server Midtrans diisi di Supabase → Edge Functions → Secrets. Kunci Midtrans <b>tidak pernah</b> diisi di sini.</div>
+            <div className="flex flex-wrap gap-3 text-[13px]">
+              {[['bca_va', 'BCA'], ['bni_va', 'BNI'], ['bri_va', 'BRI'], ['echannel', 'Mandiri'], ['permata_va', 'Permata'], ['cimb_va', 'CIMB Niaga'], ['other_va', 'Bank lain (ATM Bersama/Prima)']].map(([c, label]) => {
+                const ch = s.payment?.gateway?.channels || ['bca_va', 'bni_va', 'bri_va', 'echannel', 'permata_va', 'other_va'];
+                return (
+                  <label key={c} className="flex items-center gap-1.5">
+                    <input type="checkbox" checked={ch.includes(c)} onChange={(e) => set('payment', 'gateway')({ ...(s.payment?.gateway || {}), channels: e.target.checked ? [...ch, c] : ch.filter((x) => x !== c) })} />{label}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
           <Field label="Catatan pembayaran"><Textarea className="min-h-[60px]" value={s.payment?.note || ''} onChange={set('payment', 'note')} /></Field>
         </section>
         <section className="space-y-2">

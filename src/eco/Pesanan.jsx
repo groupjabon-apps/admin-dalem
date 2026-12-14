@@ -90,6 +90,8 @@ function Detail({ order: o, onClose, onChanged }) {
   const [reason, setReason] = useState('');
   const [ship, setShip] = useState({ courier: o.courier || '', tracking: o.tracking_no || '' });
   const [events, setEvents] = useState([]);
+  const [intents, setIntents] = useState([]);
+  useEffect(() => { if (o.payment_method === 'VA') supabase.from('payment_intents').select('ref,status,payment_type,va_info,amount,needs_refund,updated_at').eq('order_id', o.id).order('created_at').then(({ data }) => setIntents(data || [])); }, [o.id, o.status, o.payment_method]);
   useEffect(() => { supabase.from('order_events').select('*').eq('order_id', o.id).order('created_at').then(({ data }) => setEvents(data || [])); }, [o.id, o.status]);
 
   const act = (key, fn, msg) => async () => {
@@ -129,7 +131,7 @@ function Detail({ order: o, onClose, onChanged }) {
             <tr><td colSpan={2} className="text-muted">Subtotal</td><td className="r num">{idr(o.subtotal)}</td></tr>
             <tr><td colSpan={2} className="text-muted">Ongkir</td><td className="r num">{idr(o.shipping_fee)}</td></tr>
             {Number(o.discount) > 0 && <tr><td colSpan={2} className="text-muted">Voucher {o.voucher_code}</td><td className="r num">−{idr(o.discount)}</td></tr>}
-            <tr><td colSpan={2} className="font-medium">Total ({o.payment_method})</td><td className="r num font-bold">{idr(o.total)}</td></tr>
+            <tr><td colSpan={2} className="font-medium">Total ({o.payment_method === 'VA' ? 'Virtual Account' : 'Transfer manual'})</td><td className="r num font-bold">{idr(o.total)}</td></tr>
           </tbody></table>
           {st === 'PROCESSING' && o.method === 'DELIVERY' && canWrite && (
             <div className="grid grid-cols-2 gap-2">
@@ -140,6 +142,16 @@ function Detail({ order: o, onClose, onChanged }) {
           {st === 'PAID' && <Note>“Proses & potong stok” mengambil batch tertua (FIFO), membuat invoice di <b>Sales & Profitability</b> dengan HPP batch, dan mencatat mutasi stok.</Note>}
         </div>
         <div className="space-y-3">
+          {o.payment_method === 'VA' && (
+            <div>
+              <div className="text-[12.5px] font-medium mb-1">Virtual Account (Midtrans) · otomatis</div>
+              {intents.length ? <ul className="text-[12.5px] space-y-1">{intents.map((i) => (
+                <li key={i.ref} className={i.needs_refund ? 'text-red-700 font-medium' : ''}>
+                  {i.ref} · {String(i.va_info?.bank || i.payment_type || '-').toUpperCase()} · {i.status}{i.needs_refund ? ' · PERLU REFUND / CEK MANUAL di dashboard Midtrans' : ''}
+                </li>))}</ul> : <div className="text-muted text-[13px]">Pelanggan belum membuka halaman bayar.</div>}
+              <div className="text-muted text-[12px] mt-1">Lunas ditandai otomatis oleh server setelah dikonfirmasi Midtrans. Tidak perlu verifikasi manual.</div>
+            </div>
+          )}
           <div>
             <div className="text-[12.5px] font-medium mb-1">Bukti bayar</div>
             {proof ? <a href={proof} target="_blank" rel="noopener noreferrer"><img src={proof} alt="Bukti bayar" className="max-h-72 rounded-lg border border-line" /></a>
