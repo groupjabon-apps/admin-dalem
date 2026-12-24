@@ -32,7 +32,9 @@ function Umum() {
     const wa = String(s.contact?.whatsapp || '').replace(/\D/g, '').replace(/^0/, '62');
     const rows = [
       { key: 'contact', value: { ...s.contact, whatsapp: wa } },
-      { key: 'payment', value: { ...s.payment, banks: banks.filter((b) => b.bank && b.number) } },
+      { key: 'payment', value: { ...s.payment, banks: banks.filter((b) => b.bank && b.number),
+        gateway: { ...(s.payment?.gateway || {}), customer_fee: Math.min(50000, Math.max(0, Math.round(n(s.payment?.gateway?.customer_fee)))), max_amount: Math.max(0, Math.round(n(s.payment?.gateway?.max_amount))) } } },
+      { key: 'features', value: { academy: s.features?.academy === true, partner: s.features?.partner === true } },
       { key: 'pickup', value: s.pickup || {} },
       { key: 'partner', value: { ...s.partner, sim_price_per_kg: n(s.partner?.sim_price_per_kg) } },
       { key: 'legal', value: s.legal || {} },
@@ -67,6 +69,14 @@ function Umum() {
             <Toggle checked={s.payment?.gateway?.enabled === true} onChange={(v) => set('payment', 'gateway')({ ...(s.payment?.gateway || {}), enabled: v })}
               label="Aktifkan Virtual Account otomatis (Midtrans)" />
             <div className="text-muted text-[12px]">Nyalakan hanya setelah Edge Function <b>pembayaran</b> & <b>pembayaran-notif</b> dipasang dan kunci server Midtrans diisi di Supabase → Edge Functions → Secrets. Kunci Midtrans <b>tidak pernah</b> diisi di sini.</div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Biaya layanan VA ditanggung pelanggan (Rp)" hint="0 = ditanggung toko. Maks Rp50.000. Muncul di checkout sebagai “Biaya layanan VA”.">
+                <NumInput value={s.payment?.gateway?.customer_fee ?? 0} onChange={(v) => set('payment', 'gateway')({ ...(s.payment?.gateway || {}), customer_fee: v })} />
+              </Field>
+              <Field label="Batas total untuk VA (Rp)" hint="0 = tanpa batas. Pesanan di atas batas otomatis pakai transfer manual (cocok untuk partai besar).">
+                <NumInput value={s.payment?.gateway?.max_amount ?? 0} onChange={(v) => set('payment', 'gateway')({ ...(s.payment?.gateway || {}), max_amount: v })} />
+              </Field>
+            </div>
             <div className="flex flex-wrap gap-3 text-[13px]">
               {[['bca_va', 'BCA'], ['bni_va', 'BNI'], ['bri_va', 'BRI'], ['echannel', 'Mandiri'], ['permata_va', 'Permata'], ['cimb_va', 'CIMB Niaga'], ['other_va', 'Bank lain (ATM Bersama/Prima)']].map(([c, label]) => {
                 const ch = s.payment?.gateway?.channels || ['bca_va', 'bni_va', 'bri_va', 'echannel', 'permata_va', 'other_va'];
@@ -84,6 +94,12 @@ function Umum() {
           <h4 className="font-medium">Ambil sendiri</h4>
           <Toggle checked={s.pickup?.enabled !== false} onChange={set('pickup', 'enabled')} label="Izinkan pelanggan mengambil sendiri" />
           <Field label="Alamat pengambilan"><Input value={s.pickup?.address || ''} onChange={set('pickup', 'address')} /></Field>
+        </section>
+        <section className="space-y-2">
+          <h4 className="font-medium">Fitur aplikasi</h4>
+          <div className="text-muted text-[12px]">Matikan untuk menyembunyikan menu di aplikasi customer (tanpa update aplikasi). Data tidak terhapus.</div>
+          <Toggle checked={s.features?.academy === true} onChange={(v) => setS((x) => ({ ...x, features: { ...(x.features || {}), academy: v } }))} label="Tampilkan Sekolah Kelinci (materi, kuis, kelas, alat peternak)" />
+          <Toggle checked={s.features?.partner === true} onChange={(v) => setS((x) => ({ ...x, features: { ...(x.features || {}), partner: v } }))} label="Tampilkan Kemitraan peternak" />
         </section>
         <section className="grid grid-cols-2 gap-3">
           <h4 className="col-span-2 font-medium">Kemitraan</h4>

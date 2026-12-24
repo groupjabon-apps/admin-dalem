@@ -44,7 +44,7 @@ export default function Pesanan() {
 
   const exportCsv = () => downloadCsv(`pesanan-app-${new Date().toISOString().slice(0, 10)}.csv`, list.map((o) => ({
     no: o.order_no, tanggal: o.created_at, status: ORDER_STATUS[o.status]?.[0], pelanggan: o.customer_name, hp: o.customer_phone,
-    metode: o.method === 'PICKUP' ? 'Ambil' : 'Antar', kota: o.address?.city || '', subtotal: o.subtotal, ongkir: o.shipping_fee, diskon: o.discount, total: o.total,
+    metode: o.method === 'PICKUP' ? 'Ambil' : 'Antar', kota: o.address?.city || '', subtotal: o.subtotal, ongkir: o.shipping_fee, diskon: o.discount, biaya_layanan: o.service_fee || 0, total: o.total,
     item: (o.order_items || []).map((i) => `${i.title} ${fmtNum(i.qty)} ${i.unit}`).join('; '),
   })));
 
@@ -130,6 +130,7 @@ function Detail({ order: o, onClose, onChanged }) {
             {(o.order_items || []).map((i) => <tr key={i.id}><td>{i.title}{i.is_preorder && <Badge tone="yellow" className="ml-1">PO</Badge>}</td><td className="r num">{fmtNum(i.qty)} {i.unit}</td><td className="r num">{idr(i.line_total)}</td></tr>)}
             <tr><td colSpan={2} className="text-muted">Subtotal</td><td className="r num">{idr(o.subtotal)}</td></tr>
             <tr><td colSpan={2} className="text-muted">Ongkir</td><td className="r num">{idr(o.shipping_fee)}</td></tr>
+            {Number(o.service_fee) > 0 && <tr><td colSpan={2} className="text-muted">Biaya layanan VA</td><td className="r num">{idr(o.service_fee)}</td></tr>}
             {Number(o.discount) > 0 && <tr><td colSpan={2} className="text-muted">Voucher {o.voucher_code}</td><td className="r num">−{idr(o.discount)}</td></tr>}
             <tr><td colSpan={2} className="font-medium">Total ({o.payment_method === 'VA' ? 'Virtual Account' : 'Transfer manual'})</td><td className="r num font-bold">{idr(o.total)}</td></tr>
           </tbody></table>
