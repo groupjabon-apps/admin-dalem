@@ -97,9 +97,9 @@ function Umum() {
         </section>
         <section className="space-y-2">
           <h4 className="font-medium">Fitur aplikasi</h4>
-          <div className="text-muted text-[12px]">Matikan untuk menyembunyikan menu di aplikasi customer (tanpa update aplikasi). Data tidak terhapus.</div>
-          <Toggle checked={s.features?.academy === true} onChange={(v) => setS((x) => ({ ...x, features: { ...(x.features || {}), academy: v } }))} label="Tampilkan Sekolah Kelinci (materi, kuis, kelas, alat peternak)" />
-          <Toggle checked={s.features?.partner === true} onChange={(v) => setS((x) => ({ ...x, features: { ...(x.features || {}), partner: v } }))} label="Tampilkan Kemitraan peternak" />
+          <div className="text-muted text-[12px]">Fitur yang belum dibuka tetap terlihat di aplikasi dengan label “Segera hadir”. Nyalakan kapan saja tanpa update aplikasi. Data tidak terhapus.</div>
+          <Toggle checked={s.features?.academy === true} onChange={(v) => setS((x) => ({ ...x, features: { ...(x.features || {}), academy: v } }))} label="Buka Sekolah Kelinci (mati = menu tetap ada, tampil “Segera hadir”)" />
+          <Toggle checked={s.features?.partner === true} onChange={(v) => setS((x) => ({ ...x, features: { ...(x.features || {}), partner: v } }))} label="Buka Kemitraan peternak (mati = tampil “Segera hadir”)" />
         </section>
         <section className="grid grid-cols-2 gap-3">
           <h4 className="col-span-2 font-medium">Kemitraan</h4>
